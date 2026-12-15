@@ -45,6 +45,7 @@ def product_to_list(p: Product) -> ProductListResponse:
         is_new=bool(p.is_new),
         is_active=bool(p.is_active),
         stock=_stock(p),
+        variant_count=len(p.variants),
         created_at=p.created_at,
     )
 

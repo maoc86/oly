@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -259,6 +260,33 @@ def update_variant(
     db.commit()
     db.refresh(variant)
     return ProductVariantResponse.model_validate(variant)
+
+
+class ColorPhotoIn(BaseModel):
+    color: str
+    image_url: Optional[str] = None
+
+
+@router.put("/{product_id}/variants/color-photo")
+def update_color_photo(
+    product_id: int,
+    data: ColorPhotoIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("products.manage")),
+):
+    """Actualiza la foto de todas las variantes de un color del producto."""
+    color = (data.color or "").strip()
+    if not color:
+        raise HTTPException(status_code=400, detail="El color es obligatorio")
+    variants = (
+        db.query(ProductVariant)
+        .filter(ProductVariant.product_id == product_id, ProductVariant.color == color)
+        .all()
+    )
+    for v in variants:
+        v.image_url = data.image_url or None
+    db.commit()
+    return {"detail": f"Foto actualizada para {len(variants)} variante(s)", "count": len(variants)}
 
 
 @router.delete("/variants/{variant_id}")

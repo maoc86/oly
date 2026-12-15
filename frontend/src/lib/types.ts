@@ -81,6 +81,7 @@ export interface Product {
   is_new?: boolean;
   is_active?: boolean;
   stock?: number;
+  variant_count?: number;
   created_at?: string;
   variants?: ProductVariant[];
 }

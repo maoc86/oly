@@ -42,6 +42,72 @@ interface BulkResult {
   total_warnings: number;
 }
 
+// Paleta de colores comunes para ropa (evita escribir mal el nombre).
+const COLOR_PALETTE: { name: string; hex: string }[] = [
+  { name: "Negro", hex: "#1c1917" },
+  { name: "Blanco", hex: "#ffffff" },
+  { name: "Gris", hex: "#9ca3af" },
+  { name: "Rojo", hex: "#dc2626" },
+  { name: "Vino", hex: "#722f37" },
+  { name: "Rosado", hex: "#f9a8d4" },
+  { name: "Morado", hex: "#8b5cf6" },
+  { name: "Azul", hex: "#2563eb" },
+  { name: "Azul marino", hex: "#1e3a8a" },
+  { name: "Celeste", hex: "#7dd3fc" },
+  { name: "Verde", hex: "#16a34a" },
+  { name: "Amarillo", hex: "#eab308" },
+  { name: "Naranja", hex: "#f97316" },
+  { name: "Marrón", hex: "#78350f" },
+  { name: "Beige", hex: "#e7d8c9" },
+  { name: "Camel", hex: "#c19a6b" },
+  { name: "Dorado", hex: "#d4af37" },
+  { name: "Plateado", hex: "#c0c0c0" },
+];
+
+function ColorSwatchPicker({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customValue, setCustomValue] = useState("");
+  const isCustom = value && !COLOR_PALETTE.some((c) => c.name === value);
+  return (
+    <div>
+      <div className="flex flex-wrap gap-1.5">
+        {COLOR_PALETTE.map((c) => (
+          <button
+            key={c.name}
+            type="button"
+            onClick={() => onChange(c.name)}
+            title={c.name}
+            className={`w-8 h-8 rounded-lg border-2 transition-all ${value === c.name ? "border-brand-600 ring-2 ring-brand-300" : "border-gray-200 hover:border-gray-300"}`}
+            style={{ backgroundColor: c.hex }}
+          />
+        ))}
+        <button
+          type="button"
+          onClick={() => setCustomOpen(!customOpen)}
+          title="Color personalizado"
+          className={`w-8 h-8 rounded-lg border-2 border-dashed flex items-center justify-center text-gray-400 hover:text-gray-600 ${isCustom ? "border-brand-600 text-brand-600" : "border-gray-300"}`}
+        >
+          <Plus className="w-4 h-4" />
+        </button>
+      </div>
+      {customOpen && (
+        <input
+          type="text"
+          value={customValue}
+          onChange={(e) => setCustomValue(e.target.value)}
+          onBlur={() => { if (customValue.trim()) onChange(customValue.trim()); setCustomOpen(false); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { if (customValue.trim()) onChange(customValue.trim()); setCustomOpen(false); } }}
+          placeholder="Color personalizado…"
+          className="mt-2 w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+        />
+      )}
+      {isCustom && !customOpen && (
+        <p className="mt-1 text-xs text-brand-600">Color seleccionado: {value}</p>
+      )}
+    </div>
+  );
+}
+
 export default function AdminProductosPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -54,12 +120,29 @@ export default function AdminProductosPage() {
   const [form, setForm] = useState<ProductForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [variantProduct, setVariantProduct] = useState<Product | null>(null);
-  const [variantForm, setVariantForm] = useState({ size: "", color: "", sku: "", price_override: "", stock: "0", min_stock: "0", image_url: "" });
+  // Formulario para añadir un nuevo color con foto y tallas
+  const [newColorName, setNewColorName] = useState("");
+  const [newColorImage, setNewColorImage] = useState("");
+  const [newColorSizes, setNewColorSizes] = useState("");
+  const [newColorStock, setNewColorStock] = useState("0");
+  const [newColorMinStock, setNewColorMinStock] = useState("2");
+  const [uploadingColorImage, setUploadingColorImage] = useState(false);
+  const newColorImageInputRef = useRef<HTMLInputElement>(null);
+  // Edición inline de stock por variante
+  const [editingStock, setEditingStock] = useState<Record<number, string>>({});
+  const [savingStockId, setSavingStockId] = useState<number | null>(null);
+  const [addingColor, setAddingColor] = useState(false);
+  // Edición de una variante (talla) existente
+  const [editingVariant, setEditingVariant] = useState<ProductVariant | null>(null);
+  const [editingVariantForm, setEditingVariantForm] = useState({ size: "", color: "", sku: "", price_override: "", min_stock: "", is_active: true });
+  const [savingVariantEdit, setSavingVariantEdit] = useState(false);
+  // Renombrar color
+  const [renamingColor, setRenamingColor] = useState<string | null>(null);
+  const [renameColorValue, setRenameColorValue] = useState("");
+  const [savingRename, setSavingRename] = useState(false);
   const [bulkUploading, setBulkUploading] = useState(false);
   const [uploadingProductImage, setUploadingProductImage] = useState(false);
-  const [uploadingVariantImage, setUploadingVariantImage] = useState(false);
   const productImageInputRef = useRef<HTMLInputElement>(null);
-  const variantImageInputRef = useRef<HTMLInputElement>(null);
   const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -100,6 +183,16 @@ export default function AdminProductosPage() {
       is_featured: !!p.is_featured, is_new: !!p.is_new, is_active: p.is_active !== false,
     });
     setModalOpen(true);
+  }
+
+  // Abre el modal de variantes cargando el producto completo (con variantes).
+  async function openVariants(p: Product) {
+    try {
+      const full = await api.get<Product>(`/admin/products/${p.id}`);
+      setVariantProduct(full);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error al cargar variantes");
+    }
   }
 
   async function handleSubmit() {
@@ -145,28 +238,6 @@ export default function AdminProductosPage() {
     }
   }
 
-  async function addVariant() {
-    if (!variantProduct) return;
-    try {
-      await api.post(`/admin/products/${variantProduct.id}/variants`, {
-        size: variantForm.size || "Único",
-        color: variantForm.color || undefined,
-        sku: variantForm.sku || undefined,
-        image_url: variantForm.image_url || undefined,
-        price_override: variantForm.price_override ? Number(variantForm.price_override) : undefined,
-        stock: Number(variantForm.stock || 0),
-        min_stock: Number(variantForm.min_stock || 0),
-      });
-      setVariantForm({ size: "", color: "", sku: "", price_override: "", stock: "0", min_stock: "0", image_url: "" });
-      const updated = await api.get<Product>(`/admin/products/${variantProduct.id}`);
-      setVariantProduct(updated);
-      await load();
-      toastSuccess("Variante agregada.");
-    } catch (e) {
-      toastError(e instanceof Error ? e.message : "Error");
-    }
-  }
-
   async function deleteVariant(p: Product, v: ProductVariant) {
     if (!(await confirmDialog({ message: `¿Eliminar la variante ${v.size} ${v.color}?`, danger: true }))) return;
     try {
@@ -177,6 +248,184 @@ export default function AdminProductosPage() {
       toastSuccess("Variante eliminada.");
     } catch (e) {
       toastError(e instanceof Error ? e.message : "Error");
+    }
+  }
+
+  // ─── Nuevo: variantes agrupadas por color ────────────────────────
+
+  function colorGroups(): { color: string; image_url: string | null; variants: ProductVariant[] }[] {
+    if (!variantProduct?.variants) return [];
+    const map = new Map<string, ProductVariant[]>();
+    for (const v of variantProduct.variants) {
+      const color = v.color || "Sin color";
+      if (!map.has(color)) map.set(color, []);
+      map.get(color)!.push(v);
+    }
+    return Array.from(map.entries()).map(([color, variants]) => {
+      const withImg = variants.find((v) => v.image_url);
+      return { color, image_url: withImg?.image_url || null, variants };
+    });
+  }
+
+  async function uploadColorImage(file: File) {
+    setUploadingColorImage(true);
+    try {
+      const res = await api.upload<{ url: string }>("/admin/upload", file);
+      setNewColorImage(res.url);
+      toastSuccess("Imagen subida.");
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error al subir imagen");
+    } finally {
+      setUploadingColorImage(false);
+    }
+  }
+
+  async function addColor() {
+    if (!variantProduct) return;
+    const name = newColorName.trim();
+    if (!name) { toastError("Escribe el nombre del color."); return; }
+    const sizes = newColorSizes.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
+    if (sizes.length === 0) { toastError("Escribe al menos una talla (ej: S, M, L)."); return; }
+    setAddingColor(true);
+    try {
+      const stock = Number(newColorStock || 0);
+      const minStock = Number(newColorMinStock || 0);
+      for (const size of sizes) {
+        await api.post(`/admin/products/${variantProduct.id}/variants`, {
+          size,
+          color: name,
+          image_url: newColorImage || undefined,
+          stock,
+          min_stock: minStock,
+        });
+      }
+      setNewColorName("");
+      setNewColorImage("");
+      setNewColorSizes("");
+      setNewColorStock("0");
+      setNewColorMinStock("2");
+      const updated = await api.get<Product>(`/admin/products/${variantProduct.id}`);
+      setVariantProduct(updated);
+      await load();
+      toastSuccess(`Color "${name}" agregado con ${sizes.length} talla(s).`);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error al agregar color");
+    } finally {
+      setAddingColor(false);
+    }
+  }
+
+  async function updateColorPhoto(color: string, file: File) {
+    if (!variantProduct) return;
+    try {
+      const res = await api.upload<{ url: string }>("/admin/upload", file);
+      await api.put(`/admin/products/${variantProduct.id}/variants/color-photo`, { color, image_url: res.url });
+      const updated = await api.get<Product>(`/admin/products/${variantProduct.id}`);
+      setVariantProduct(updated);
+      toastSuccess("Foto del color actualizada.");
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error al actualizar foto");
+    }
+  }
+
+  async function saveStock(v: ProductVariant) {
+    const val = editingStock[v.id];
+    if (val === undefined) return;
+    const stock = Number(val);
+    if (Number.isNaN(stock) || stock < 0) { toastError("Stock inválido."); return; }
+    setSavingStockId(v.id);
+    try {
+      await api.put(`/admin/products/variants/${v.id}`, { stock });
+      const updated = await api.get<Product>(`/admin/products/${variantProduct!.id}`);
+      setVariantProduct(updated);
+      const next = { ...editingStock };
+      delete next[v.id];
+      setEditingStock(next);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error al guardar stock");
+    } finally {
+      setSavingStockId(null);
+    }
+  }
+
+  async function deleteColor(color: string) {
+    if (!variantProduct) return;
+    const group = colorGroups().find((g) => g.color === color);
+    const count = group?.variants.length || 0;
+    if (!(await confirmDialog({ message: `¿Eliminar el color "${color}" y sus ${count} talla(s)?`, danger: true }))) return;
+    try {
+      for (const v of group?.variants || []) {
+        await api.delete(`/admin/products/variants/${v.id}`);
+      }
+      const updated = await api.get<Product>(`/admin/products/${variantProduct.id}`);
+      setVariantProduct(updated);
+      await load();
+      toastSuccess("Color eliminado.");
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error al eliminar color");
+    }
+  }
+
+  function openVariantEdit(v: ProductVariant) {
+    setEditingVariant(v);
+    setEditingVariantForm({
+      size: v.size || "",
+      color: v.color || "",
+      sku: v.sku || "",
+      price_override: v.price_override != null ? String(v.price_override) : "",
+      min_stock: String(v.min_stock ?? 0),
+      is_active: v.is_active !== false,
+    });
+  }
+
+  async function saveVariantEdit() {
+    if (!editingVariant || !variantProduct) return;
+    setSavingVariantEdit(true);
+    try {
+      await api.put(`/admin/products/variants/${editingVariant.id}`, {
+        size: editingVariantForm.size || "Único",
+        color: editingVariantForm.color || undefined,
+        sku: editingVariantForm.sku || undefined,
+        price_override: editingVariantForm.price_override ? Number(editingVariantForm.price_override) : undefined,
+        min_stock: Number(editingVariantForm.min_stock || 0),
+        is_active: editingVariantForm.is_active,
+      });
+      setEditingVariant(null);
+      const updated = await api.get<Product>(`/admin/products/${variantProduct.id}`);
+      setVariantProduct(updated);
+      await load();
+      toastSuccess("Variante actualizada.");
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error al guardar variante");
+    } finally {
+      setSavingVariantEdit(false);
+    }
+  }
+
+  function openRenameColor(color: string) {
+    setRenamingColor(color);
+    setRenameColorValue(color);
+  }
+
+  async function saveRenameColor() {
+    if (!variantProduct || !renamingColor) return;
+    const newName = renameColorValue.trim();
+    if (!newName) { toastError("El nombre del color no puede estar vacío."); return; }
+    if (newName === renamingColor) { setRenamingColor(null); return; }
+    setSavingRename(true);
+    try {
+      for (const v of (variantProduct.variants || []).filter((v) => (v.color || "Sin color") === renamingColor)) {
+        await api.put(`/admin/products/variants/${v.id}`, { color: newName });
+      }
+      setRenamingColor(null);
+      const updated = await api.get<Product>(`/admin/products/${variantProduct.id}`);
+      setVariantProduct(updated);
+      await load();
+      toastSuccess(`Color renombrado a "${newName}".`);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error al renombrar color");
+    } finally {
+      setSavingRename(false);
     }
   }
 
@@ -237,18 +486,6 @@ export default function AdminProductosPage() {
     }
   }
 
-  async function uploadVariantImage(file: File) {
-    setUploadingVariantImage(true);
-    try {
-      const res = await api.upload<{ url: string }>("/admin/upload", file);
-      setVariantForm((prev) => ({ ...prev, image_url: res.url }));
-      toastSuccess("Imagen subida.");
-    } catch (e) {
-      toastError(e instanceof Error ? e.message : "Error al subir imagen");
-    } finally {
-      setUploadingVariantImage(false);
-    }
-  }
   const filteredProducts = products.filter((p) =>
     !lowStockOnly || (p.variants || []).some((v) => v.min_stock > 0 && v.stock <= v.min_stock)
   );
@@ -341,7 +578,7 @@ export default function AdminProductosPage() {
                   <p className="font-semibold text-gray-900 truncate">{p.name}</p>
                   <p className="text-sm text-gray-500">{p.sku || "—"} · {p.category?.name || "Sin categoría"}</p>
                   <p className="text-sm font-medium text-gray-900">{formatPrice(Number(p.display_price))}</p>
-                  <p className="text-xs text-gray-400">{p.stock} en stock · {p.variants?.length || 0} variantes</p>
+                  <p className="text-xs text-gray-400">{p.stock} en stock · {p.variant_count ?? p.variants?.length ?? 0} variantes</p>
                   {p.cost != null && <p className="text-xs text-gray-400">Costo: {formatPrice(Number(p.cost))}</p>}
                 </div>
                 {!p.is_active && (
@@ -350,7 +587,7 @@ export default function AdminProductosPage() {
               </div>
               <div className="mt-3 flex items-center justify-between">
                 <div className="flex gap-1">
-                  <button onClick={() => setVariantProduct(p)} className="px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 rounded-lg hover:bg-brand-100">Variantes</button>
+                  <button onClick={() => openVariants(p)} className="px-2.5 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 rounded-lg hover:bg-brand-100">Variantes</button>
                   <button onClick={() => openEdit(p)} className="p-2 text-gray-500 hover:text-brand-600"><Pencil className="w-4 h-4" /></button>
                   <button onClick={() => handleDelete(p)} className="p-2 text-gray-500 hover:text-red-600"><Trash2 className="w-4 h-4" /></button>
                 </div>
@@ -418,50 +655,170 @@ export default function AdminProductosPage() {
         </div>
       </Modal>
 
-      {/* Modal variantes */}
-      <Modal open={!!variantProduct} onClose={() => setVariantProduct(null)} title={`Variantes de ${variantProduct?.name || ""}`} size="xl">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <Input label="Talla" value={variantForm.size} onChange={(e) => setVariantForm({ ...variantForm, size: e.target.value })} placeholder="S, M, L…" />
-          <Input label="Color" value={variantForm.color} onChange={(e) => setVariantForm({ ...variantForm, color: e.target.value })} />
-          <Input label="SKU" value={variantForm.sku} onChange={(e) => setVariantForm({ ...variantForm, sku: e.target.value })} />
-          <Input label="Imagen (URL)" value={variantForm.image_url} onChange={(e) => setVariantForm({ ...variantForm, image_url: e.target.value })} />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => variantImageInputRef.current?.click()}
-              disabled={uploadingVariantImage}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 rounded-lg hover:bg-brand-100 disabled:opacity-50"
-            >
-              {uploadingVariantImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5" />}
-              {uploadingVariantImage ? "Subiendo..." : "Subir imagen"}
-            </button>
-            <input ref={variantImageInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadVariantImage(f); if (variantImageInputRef.current) variantImageInputRef.current.value = ""; }} />
-            {variantForm.image_url && (
-              <img src={variantForm.image_url} alt="" className="w-10 h-10 rounded-lg object-cover border border-gray-200" />
-            )}
+      {/* Modal variantes (agrupado por color) */}
+      <Modal open={!!variantProduct} onClose={() => setVariantProduct(null)} title={`Variantes de ${variantProduct?.name || ""}`} size="2xl">
+        <div className="space-y-4">
+          {/* SKU del producto (compartido) */}
+          <div className="flex items-center gap-2 text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2">
+            <span className="text-gray-400">SKU del producto:</span>
+            <span className="font-mono font-medium text-gray-800">{variantProduct?.sku || "—"}</span>
+            <span className="text-xs text-gray-400 ml-auto">compartido por todos los colores</span>
           </div>
-          <Input label="Precio override" type="number" value={variantForm.price_override} onChange={(e) => setVariantForm({ ...variantForm, price_override: e.target.value })} />
-          <Input label="Stock" type="number" value={variantForm.stock} onChange={(e) => setVariantForm({ ...variantForm, stock: e.target.value })} />
-          <Input label="Stock mínimo" type="number" value={variantForm.min_stock} onChange={(e) => setVariantForm({ ...variantForm, min_stock: e.target.value })} />
-        </div>
-        <div className="mt-3"><Button onClick={addVariant}><Plus className="w-4 h-4" /> Agregar variante</Button></div>
 
-        {variantProduct?.variants && variantProduct.variants.length > 0 && (
-          <div className="mt-4 border-t pt-3">
-            {variantProduct.variants.map((v) => (
-              <div key={v.id} className="flex items-center justify-between py-2 border-b border-gray-100 text-sm">
-                <span className="text-gray-700">
-                  {v.size || "Único"} {v.color ? `/ ${v.color}` : ""}
-                  <span className="text-gray-400"> · SKU {v.sku || "—"}</span>
-                  <span className={v.stock <= v.min_stock && v.min_stock > 0 ? "ml-2 text-amber-600 font-medium" : "ml-2 text-gray-500"}>
-                    stock {v.stock}
-                  </span>
-                </span>
-                <button onClick={() => deleteVariant(variantProduct, v)} className="text-gray-400 hover:text-red-600"><Trash2 className="w-4 h-4" /></button>
-              </div>
-            ))}
+          {/* Añadir color */}
+          <div className="border border-brand-200 bg-brand-50/50 rounded-xl p-4">
+            <p className="text-sm font-semibold text-gray-800 mb-3">Añadir color</p>
+            <div className="mb-3">
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Color</label>
+              <ColorSwatchPicker value={newColorName} onChange={setNewColorName} />
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <Input label="Tallas (separadas por coma)" value={newColorSizes} onChange={(e) => setNewColorSizes(e.target.value)} placeholder="S, M, L" />
+              <Input label="Stock inicial" type="number" value={newColorStock} onChange={(e) => setNewColorStock(e.target.value)} />
+              <Input label="Stock mínimo" type="number" value={newColorMinStock} onChange={(e) => setNewColorMinStock(e.target.value)} />
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => newColorImageInputRef.current?.click()}
+                disabled={uploadingColorImage}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-white border border-brand-200 rounded-lg hover:bg-brand-100 disabled:opacity-50"
+              >
+                {uploadingColorImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5" />}
+                {uploadingColorImage ? "Subiendo..." : "Subir foto del color"}
+              </button>
+              <input ref={newColorImageInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadColorImage(f); if (newColorImageInputRef.current) newColorImageInputRef.current.value = ""; }} />
+              {newColorImage && (
+                <img src={newColorImage} alt="" className="w-9 h-9 rounded-lg object-cover border border-gray-200" />
+              )}
+              <Button onClick={addColor} disabled={addingColor} className="ml-auto">
+                <Plus className="w-4 h-4" /> {addingColor ? "Agregando..." : "Añadir color"}
+              </Button>
+            </div>
+          </div>
+
+          {/* Lista de colores */}
+          {colorGroups().length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-6">No hay variantes. Añade un color con sus tallas.</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {colorGroups().map((group) => (
+                <div key={group.color} className="border border-gray-200 rounded-xl p-4">
+                  <div className="flex items-center gap-3">
+                    {/* Foto del color */}
+                    <div className="relative">
+                      <label className="cursor-pointer block">
+                        <div className="w-14 h-16 rounded-lg bg-gray-100 overflow-hidden border border-gray-200">
+                          {group.image_url ? (
+                            <img src={group.image_url} alt={group.color} className="h-full w-full object-cover" />
+                          ) : (
+                            <div className="h-full w-full flex items-center justify-center text-gray-300"><ImageIcon className="w-6 h-6" /></div>
+                          )}
+                        </div>
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) updateColorPhoto(group.color, f); }} />
+                      </label>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-gray-900">{group.color}</p>
+                      <p className="text-xs text-gray-400">{group.variants.length} talla(s)</p>
+                    </div>
+                    <button
+                      onClick={() => openRenameColor(group.color)}
+                      className="p-1.5 rounded-lg text-gray-400 hover:text-brand-600"
+                      title="Renombrar color"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => deleteColor(group.color)}
+                      className="p-1.5 rounded-lg text-gray-400 hover:text-red-600"
+                      title="Eliminar color"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Tallas con stock */}
+                  <div className="mt-3 space-y-1.5">
+                    {group.variants.map((v) => (
+                      <div key={v.id} className="flex items-center gap-2 text-sm">
+                        <span className="w-8 h-7 flex items-center justify-center rounded-md bg-gray-100 text-xs font-semibold text-gray-700">
+                          {v.size || "Único"}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="0"
+                            className={`w-16 px-2 py-1 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-brand-500 ${
+                              v.stock <= v.min_stock && v.min_stock > 0 ? "border-amber-300 bg-amber-50" : "border-gray-300"
+                            }`}
+                            value={editingStock[v.id] !== undefined ? editingStock[v.id] : String(v.stock)}
+                            onChange={(e) => setEditingStock((prev) => ({ ...prev, [v.id]: e.target.value }))}
+                            onBlur={() => { if (editingStock[v.id] !== undefined) saveStock(v); }}
+                            onKeyDown={(e) => { if (e.key === "Enter") saveStock(v); }}
+                            title="Stock"
+                          />
+                          <span className="text-xs text-gray-400">stock</span>
+                          {savingStockId === v.id && <Loader2 className="w-3 h-3 animate-spin text-brand-500" />}
+                        </div>
+                        {v.price_override != null && (
+                          <span className="text-xs text-gray-400 ml-auto">{formatPrice(Number(v.price_override))}</span>
+                        )}
+                        <button onClick={() => openVariantEdit(v)} className="ml-auto p-1 text-gray-300 hover:text-brand-600" title="Editar talla">
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button onClick={() => deleteVariant(variantProduct!, v)} className="p-1 text-gray-300 hover:text-red-600" title="Eliminar talla">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {/* Modal editar variante (talla) */}
+      <Modal open={!!editingVariant} onClose={() => setEditingVariant(null)} title="Editar talla" size="lg">
+        {editingVariant && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Talla" value={editingVariantForm.size} onChange={(e) => setEditingVariantForm({ ...editingVariantForm, size: e.target.value })} placeholder="S, M, L…" />
+              <Input label="SKU" value={editingVariantForm.sku} onChange={(e) => setEditingVariantForm({ ...editingVariantForm, sku: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Color</label>
+              <ColorSwatchPicker value={editingVariantForm.color} onChange={(name) => setEditingVariantForm({ ...editingVariantForm, color: name })} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Precio override" type="number" value={editingVariantForm.price_override} onChange={(e) => setEditingVariantForm({ ...editingVariantForm, price_override: e.target.value })} />
+              <Input label="Stock mínimo" type="number" value={editingVariantForm.min_stock} onChange={(e) => setEditingVariantForm({ ...editingVariantForm, min_stock: e.target.value })} />
+            </div>
+            <label className="flex items-center gap-2 text-sm text-gray-600">
+              <input type="checkbox" checked={editingVariantForm.is_active} onChange={(e) => setEditingVariantForm({ ...editingVariantForm, is_active: e.target.checked })} /> Activa
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={() => setEditingVariant(null)}>Cancelar</Button>
+              <Button onClick={saveVariantEdit} disabled={savingVariantEdit}>{savingVariantEdit ? "Guardando…" : "Guardar"}</Button>
+            </div>
           </div>
         )}
+      </Modal>
+
+      {/* Modal renombrar color */}
+      <Modal open={!!renamingColor} onClose={() => setRenamingColor(null)} title="Renombrar color" size="lg">
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Nuevo color</label>
+            <ColorSwatchPicker value={renameColorValue} onChange={setRenameColorValue} />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setRenamingColor(null)}>Cancelar</Button>
+            <Button onClick={saveRenameColor} disabled={savingRename}>{savingRename ? "Guardando…" : "Renombrar"}</Button>
+          </div>
+        </div>
       </Modal>
 
       {/* Modal resultado bulk */}

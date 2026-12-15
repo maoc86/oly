@@ -12,6 +12,7 @@ set -euo pipefail
 BACKEND_IMAGE="${BACKEND_IMAGE:?Falta BACKEND_IMAGE}"
 FRONTEND_IMAGE="${FRONTEND_IMAGE:?Falta FRONTEND_IMAGE}"
 NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL:?Falta NEXT_PUBLIC_API_URL}"
+INTERNAL_API_URL="${INTERNAL_API_URL:-http://oly-backend:8000}"
 PLATFORM="${PLATFORM:-linux/amd64}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -31,7 +32,7 @@ docker buildx build \
   --platform "$PLATFORM" \
   --provenance=false \
   --build-arg "NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL" \
-  --build-arg "INTERNAL_API_URL=http://backend:8000" \
+  --build-arg "INTERNAL_API_URL=$INTERNAL_API_URL" \
   -t "$FRONTEND_IMAGE" \
   --push \
   "$ROOT/frontend"
