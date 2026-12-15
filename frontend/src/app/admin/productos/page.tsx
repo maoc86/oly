@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { Plus, Pencil, Trash2, Package, Search, Download, Upload, Filter, CheckCircle, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, Trash2, Package, Search, Download, Upload, Filter, CheckCircle, AlertTriangle, ImageIcon, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { Product, Category, ProductVariant } from "@/lib/types";
 import { Button, Input, TextArea, Select, Modal, EmptyState } from "@/components/ui";
@@ -56,6 +56,10 @@ export default function AdminProductosPage() {
   const [variantProduct, setVariantProduct] = useState<Product | null>(null);
   const [variantForm, setVariantForm] = useState({ size: "", color: "", sku: "", price_override: "", stock: "0", min_stock: "0", image_url: "" });
   const [bulkUploading, setBulkUploading] = useState(false);
+  const [uploadingProductImage, setUploadingProductImage] = useState(false);
+  const [uploadingVariantImage, setUploadingVariantImage] = useState(false);
+  const productImageInputRef = useRef<HTMLInputElement>(null);
+  const variantImageInputRef = useRef<HTMLInputElement>(null);
   const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -220,6 +224,31 @@ export default function AdminProductosPage() {
     }
   }
 
+  async function uploadProductImage(file: File) {
+    setUploadingProductImage(true);
+    try {
+      const res = await api.upload<{ url: string }>("/admin/upload", file);
+      setForm((prev) => ({ ...prev, image_url: res.url }));
+      toastSuccess("Imagen subida.");
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error al subir imagen");
+    } finally {
+      setUploadingProductImage(false);
+    }
+  }
+
+  async function uploadVariantImage(file: File) {
+    setUploadingVariantImage(true);
+    try {
+      const res = await api.upload<{ url: string }>("/admin/upload", file);
+      setVariantForm((prev) => ({ ...prev, image_url: res.url }));
+      toastSuccess("Imagen subida.");
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error al subir imagen");
+    } finally {
+      setUploadingVariantImage(false);
+    }
+  }
   const filteredProducts = products.filter((p) =>
     !lowStockOnly || (p.variants || []).some((v) => v.min_stock > 0 && v.stock <= v.min_stock)
   );
@@ -359,7 +388,24 @@ export default function AdminProductosPage() {
         </div>
         <div className="mt-3 grid sm:grid-cols-2 gap-3">
           <Input label="Marca" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} />
-          <Input label="Imagen (URL)" value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} />
+          <div>
+            <Input label="Imagen (URL)" value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} />
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => productImageInputRef.current?.click()}
+                disabled={uploadingProductImage}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 rounded-lg hover:bg-brand-100 disabled:opacity-50"
+              >
+                {uploadingProductImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5" />}
+                {uploadingProductImage ? "Subiendo..." : "Subir imagen"}
+              </button>
+              <input ref={productImageInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadProductImage(f); if (productImageInputRef.current) productImageInputRef.current.value = ""; }} />
+              {form.image_url && (
+                <img src={form.image_url} alt="" className="w-10 h-10 rounded-lg object-cover border border-gray-200" />
+              )}
+            </div>
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-4 text-sm text-gray-600">
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_featured} onChange={(e) => setForm({ ...form, is_featured: e.target.checked })} /> Destacado</label>
@@ -379,6 +425,21 @@ export default function AdminProductosPage() {
           <Input label="Color" value={variantForm.color} onChange={(e) => setVariantForm({ ...variantForm, color: e.target.value })} />
           <Input label="SKU" value={variantForm.sku} onChange={(e) => setVariantForm({ ...variantForm, sku: e.target.value })} />
           <Input label="Imagen (URL)" value={variantForm.image_url} onChange={(e) => setVariantForm({ ...variantForm, image_url: e.target.value })} />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => variantImageInputRef.current?.click()}
+              disabled={uploadingVariantImage}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-brand-700 bg-brand-50 rounded-lg hover:bg-brand-100 disabled:opacity-50"
+            >
+              {uploadingVariantImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5" />}
+              {uploadingVariantImage ? "Subiendo..." : "Subir imagen"}
+            </button>
+            <input ref={variantImageInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadVariantImage(f); if (variantImageInputRef.current) variantImageInputRef.current.value = ""; }} />
+            {variantForm.image_url && (
+              <img src={variantForm.image_url} alt="" className="w-10 h-10 rounded-lg object-cover border border-gray-200" />
+            )}
+          </div>
           <Input label="Precio override" type="number" value={variantForm.price_override} onChange={(e) => setVariantForm({ ...variantForm, price_override: e.target.value })} />
           <Input label="Stock" type="number" value={variantForm.stock} onChange={(e) => setVariantForm({ ...variantForm, stock: e.target.value })} />
           <Input label="Stock mínimo" type="number" value={variantForm.min_stock} onChange={(e) => setVariantForm({ ...variantForm, min_stock: e.target.value })} />

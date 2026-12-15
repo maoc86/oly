@@ -11,7 +11,7 @@ import unicodedata
 import re
 
 from app.database import SessionLocal
-from app.models import User, UserRole, UserRoleLink, Category, PaymentMethod
+from app.models import User, UserRole, UserRoleLink, Category, PaymentMethod, EmailTemplate
 from app.utils.auth import hash_password
 
 
@@ -126,13 +126,41 @@ def seed_payment_methods(db):
         print("No se crearon métodos de pago nuevos (ya existían todos).")
 
 
+def seed_email_templates(db):
+    try:
+        from app.seed_email_templates import TEMPLATES
+    except ImportError:
+        print("No se pudo importar las plantillas de correo.")
+        return
+    added = 0
+    for t in TEMPLATES:
+        existing = db.query(EmailTemplate).filter(EmailTemplate.key == t["key"]).first()
+        if existing:
+            continue
+        db.add(EmailTemplate(
+            key=t["key"],
+            name=t["name"],
+            subject=t["subject"],
+            body=t["body"],
+            description=t["description"],
+            is_active=True,
+        ))
+        added += 1
+    if added:
+        db.commit()
+        print(f"{added} plantillas de correo creadas.")
+    else:
+        print("No se crearon plantillas nuevas (ya existian todas).")
+
+
 def seed():
-    # El esquema se crea con `alembic upgrade head` (no aquí).
+    # El esquema se crea con `alembic upgrade head` (no aqui).
     db = SessionLocal()
     try:
         seed_admin(db)
         seed_categories(db)
         seed_payment_methods(db)
+        seed_email_templates(db)
     finally:
         db.close()
 
