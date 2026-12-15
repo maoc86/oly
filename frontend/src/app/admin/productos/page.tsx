@@ -8,6 +8,7 @@ import { Button, Input, TextArea, Select, Modal, EmptyState } from "@/components
 import { toastError, toastSuccess } from "@/lib/toast";
 import { confirmDialog } from "@/lib/confirm";
 import { formatPrice } from "@/lib/format";
+import { COLOR_PALETTE } from "@/lib/colors";
 
 interface ProductForm {
   id?: number;
@@ -41,28 +42,6 @@ interface BulkResult {
   total_errors: number;
   total_warnings: number;
 }
-
-// Paleta de colores comunes para ropa (evita escribir mal el nombre).
-const COLOR_PALETTE: { name: string; hex: string }[] = [
-  { name: "Negro", hex: "#1c1917" },
-  { name: "Blanco", hex: "#ffffff" },
-  { name: "Gris", hex: "#9ca3af" },
-  { name: "Rojo", hex: "#dc2626" },
-  { name: "Vino", hex: "#722f37" },
-  { name: "Rosado", hex: "#f9a8d4" },
-  { name: "Morado", hex: "#8b5cf6" },
-  { name: "Azul", hex: "#2563eb" },
-  { name: "Azul marino", hex: "#1e3a8a" },
-  { name: "Celeste", hex: "#7dd3fc" },
-  { name: "Verde", hex: "#16a34a" },
-  { name: "Amarillo", hex: "#eab308" },
-  { name: "Naranja", hex: "#f97316" },
-  { name: "Marrón", hex: "#78350f" },
-  { name: "Beige", hex: "#e7d8c9" },
-  { name: "Camel", hex: "#c19a6b" },
-  { name: "Dorado", hex: "#d4af37" },
-  { name: "Plateado", hex: "#c0c0c0" },
-];
 
 function ColorSwatchPicker({ value, onChange }: { value: string; onChange: (name: string) => void }) {
   const [customOpen, setCustomOpen] = useState(false);

@@ -12,6 +12,7 @@ import { Product } from "@/lib/types";
 import { useCart } from "@/lib/cart";
 import { useCurrency, usePriceFormatter } from "@/lib/currency";
 import { normalizeImageUrl } from "@/lib/images";
+import { getColorHex } from "@/lib/colors";
 
 export default function ProductDetailClient() {
   const params = useParams<{ slug: string }>();
@@ -270,23 +271,40 @@ export default function ProductDetailClient() {
               <p className="text-sm font-semibold text-gray-900 mb-3">
                 Color{color ? <span className="font-normal text-gray-500"> — {color}</span> : ""}
               </p>
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-wrap gap-3">
                 {colors.map((c) => {
                   const disabled = !availableColors.includes(c);
+                  const hex = getColorHex(c);
+                  const isSelected = color === c;
                   return (
                     <button
                       key={c}
-                      onClick={() => !disabled && setColor(color === c ? null : c)}
+                      onClick={() => !disabled && setColor(isSelected ? null : c)}
                       disabled={disabled}
-                      className={`px-4 py-2 rounded-full border text-sm font-medium transition-all ${
-                        disabled
-                          ? "border-gray-200 text-gray-300 cursor-not-allowed line-through"
-                          : color === c
-                            ? "border-brand-600 bg-brand-600 text-white shadow-sm"
-                            : "border-gray-300 text-gray-700 hover:border-gray-400 hover:bg-gray-50"
-                      }`}
+                      title={`${c}${disabled ? " (agotado)" : ""}`}
+                      className={`group flex flex-col items-center gap-1.5 transition-all ${disabled ? "opacity-35" : ""}`}
                     >
-                      {c}
+                      <span
+                        className={`relative grid place-items-center w-11 h-11 rounded-full border-2 transition-all ${
+                          isSelected
+                            ? "border-brand-600 ring-2 ring-brand-200"
+                            : "border-gray-200 group-hover:border-gray-400"
+                        }`}
+                        style={{ backgroundColor: hex || "#e5e7eb" }}
+                      >
+                        {!hex && (
+                          <span className="text-[9px] font-semibold text-gray-500">{c.slice(0, 2).toUpperCase()}</span>
+                        )}
+                        {isSelected && <Check className="w-4 h-4 text-white drop-shadow" />}
+                        {disabled && (
+                          <span className="absolute inset-0 rounded-full grid place-items-center">
+                            <span className="w-6 h-px bg-red-400 rotate-45" />
+                          </span>
+                        )}
+                      </span>
+                      <span className={`text-xs leading-none ${isSelected ? "font-semibold text-brand-700" : "text-gray-500"}`}>
+                        {c}
+                      </span>
                     </button>
                   );
                 })}
